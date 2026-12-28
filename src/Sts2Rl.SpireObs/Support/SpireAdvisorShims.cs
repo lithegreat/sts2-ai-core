@@ -40,6 +40,12 @@ namespace SpireAdvisor
         public static bool CardHasSly(CardModel card) =>
             card.Keywords.Contains(CardKeyword.Sly) || card.HasSingleTurnSly;
 
+        public static void SealDecision(Decision decision, RunContext episode, bool allowAbandon = false)
+        {
+            decision.Episode = episode;
+            decision.Seal(allowAbandon);
+        }
+
         public static Decision BuildCardRewardPreInferDecision(
             CardReward reward,
             IReadOnlyList<CardCreationResult> seenOptions,
