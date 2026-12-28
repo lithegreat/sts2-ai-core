@@ -61,4 +61,4 @@ python3 scripts/check_cross_mod_compat.py
 
 - **查 `sts2.dll` API 与引擎边界**：核对游戏程序集元数据或反编译源码，切勿凭方法名臆测。例如：`ActChangeSynchronizer.IsWaitingForOtherPlayers()` 源码只检查其他座位是否未就绪、**不检查本机座位是否就绪**，因此在 `Scanner.cs` 中必须经 `ActionQueueActivityClassifier.IsWaitingForActChangeTeammates()` 校验 `_readyPlayers[localSeat]` 后再等待。
 - **同步 `third_party/spire-advisor` 上游更新**：依次运行 `python3 scripts/sync_spire_advisor.py --update [--ref <tag>]` → `--diff` 审查本地覆写与 `ux_guard.py` → 修复补丁锚点或补充 `HostSrc` 清单 → `--ack` 刷新基线 → 下游验证编译、单测与 PE 合规。
-- **发布变更到下游**：本仓推送 `main` 后，分别在 `sts2-ai` 和 `sts2-ai-teammate` 更新 `third_party/sts2-ai-core` 子模块指针并跑完各自测试与打包审计。
+- **发布变更到下游**：详见 `docs/CROSS_MOD_COMPAT.md`。本仓推送 `main`（`downstream-compat` CI 全绿）后，分别在 `sts2-ai` 和 `sts2-ai-teammate` 更新 `third_party/sts2-ai-core` 子模块指针，并在发版前执行 `python scripts/check_teammate_compat.py --strict-submodule --build` 验证双仓联合编译与 PE 合规。
