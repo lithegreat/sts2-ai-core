@@ -17,8 +17,8 @@
    - `.NET SDK` 锁定为 `global.json` 中的 `9.0.321`；`Sts2Rl.Inference` 与 `Sts2Rl.SpireObs` 必须保持纯托管（零原生 DLL、零 P/Invoke、零 `System.IO` / `System.Net` / 进程调用，全部资源由调用方经 `ModStorage` 传入），确保通过 `Sts2Rl.PeAudit` 规则 1–5 检查。
    - 仓库内不得硬编码机器路径（盘符、用户主目录、WSL 挂载点等）；代码相对仓库根目录或运行时动态探测。
 3. **上下游兼容与双开幂等安全**
-   - 本仓任何公开类型、签名、`.snm` 算子或 HUD 主题改动都会直接影响 `sts2-ai` 与 `sts2-ai-teammate` 两个下游仓库；改动须保持向后兼容，推送本仓后再同步提升两个下游子模块指针并分别验证。
-   - `SpireObsBridge.EnsureObsHooksInstalled()` 与 `RegisterRunContextProvider()` 必须保持双开幂等；`HudExtensionRegistry` 供插件无冲突挂载至主 Mod 面板，不得破坏独立运行体验。
+   - 本仓任何公开类型、签名、`.snm` 算子或 HUD 主题改动都会直接影响 `sts2-ai` 与 `sts2-ai-teammate` 两个下游仓库；跨 Mod 常量集中定义在 `SharedModContract`，ABI 版本由 `CoreApiVersion` 与 `Sts2Rl.Core.Tests` 反射契约测试守卫，并由 `scripts/check_cross_mod_compat.py` 与 CI `downstream-compat` 作业自动对两个下游仓库做契约校验和纯 .NET 测试；推送本仓后再同步提升两个下游子模块指针并分别验证。
+   - `SpireObsBridge.EnsureObsHooksInstalled()` 与 `RegisterRunContextProvider()` 必须保持双开幂等；`RunContext` 按 `RunState` 共享 `DrawPileKnowledge`；`HudExtensionRegistry` 供插件无冲突挂载至主 Mod 面板，不得破坏独立运行体验。
 4. **上游 `spire-advisor` 最小化复用（0 漂移）**
    - 复用 `third_party/spire-advisor` 严格遵循优先级：**`.csproj` 直接链接编译 > 代码生成（`codegen_ux_guard.py`） > 编译期精确锚点补丁（`UpstreamPatch.targets` + `upstream_patches.xml`，辅助逻辑放 `Support/`） > 本地覆写**；严禁为微小改动整份拷贝上游文件。
    - 上游 `HostSrc/` 全部 `.cs` 文件须 100% 纳入受控清单（直链 / 补丁 / `ignored_hostsrc_files`），并与本地覆写及 `server/ux_guard.py` 一起记录在 `schemas/spirenet/spire_advisor_sync.json`；改动后必须通过 `python3 scripts/sync_spire_advisor.py --check` 校验 0 漂移。
@@ -35,6 +35,9 @@ dotnet run --project tests/Sts2Rl.Core.Tests/Sts2Rl.Core.Tests.csproj -c Release
 
 # 上游 spire-advisor 同步与锚点完整性校验（仓库根目录）
 python3 scripts/sync_spire_advisor.py --check
+
+# 跨 Mod（AutoPlay + Teammate）契约与静态 API 表面校验（本机有游戏 DLL 时可加 --build）
+python3 scripts/check_cross_mod_compat.py
 ```
 
 ---

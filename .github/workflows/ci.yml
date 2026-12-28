@@ -43,3 +43,55 @@ jobs:
 
       - name: Verify spire-advisor sync & PE-clean patches
         run: python3 scripts/sync_spire_advisor.py --check
+
+  downstream-compat:
+    name: Downstream Compatibility (AutoPlay & Teammate)
+    runs-on: ubuntu-latest
+    env:
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+    steps:
+      - name: Checkout sts2-ai-core (commit under test)
+        uses: actions/checkout@v4
+        with:
+          path: core
+          submodules: true
+
+      - name: Checkout downstream Sts2AiAutoPlay (sts2-ai)
+        uses: actions/checkout@v4
+        with:
+          repository: lithegreat/sts2-ai
+          path: downstream/sts2-ai
+          fetch-depth: 1
+
+      - name: Checkout downstream Sts2AiTeammate (sts2-ai-teammate)
+        uses: actions/checkout@v4
+        with:
+          repository: lithegreat/sts2-ai-teammate
+          path: downstream/sts2-ai-teammate
+          fetch-depth: 1
+
+      - name: Wire commit-under-test core into both downstream repos
+        run: |
+          rm -rf downstream/sts2-ai/third_party/sts2-ai-core downstream/sts2-ai-teammate/third_party/sts2-ai-core
+          ln -s "$(pwd)/core" downstream/sts2-ai/third_party/sts2-ai-core
+          ln -s "$(pwd)/core" downstream/sts2-ai-teammate/third_party/sts2-ai-core
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: core/global.json
+
+      - name: Verify cross-mod contracts & static API surface
+        run: |
+          python3 core/scripts/check_cross_mod_compat.py \
+            --core core \
+            --autoplay downstream/sts2-ai \
+            --teammate downstream/sts2-ai-teammate \
+            --no-auto-discover
+
+      - name: Run Sts2AiAutoPlay pure-.NET tests against this core
+        run: dotnet run --project downstream/sts2-ai/tests/Sts2Rl.Tests/Sts2Rl.Tests.csproj -c Release
+
+      - name: Run Sts2AiTeammate pure-.NET tests against this core
+        run: dotnet run --project downstream/sts2-ai-teammate/tests/Sts2AiTeammate.Tests/Sts2AiTeammate.Tests.csproj -c Release

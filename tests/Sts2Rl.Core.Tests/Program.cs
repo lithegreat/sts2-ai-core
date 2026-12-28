@@ -177,6 +177,9 @@ internal static class Program
         }
 
         RequireMethod(typeof(CoreApiVersion), nameof(CoreApiVersion.Supports), typeof(int), typeof(int));
+        Assert(SharedModContract.AutoPlayModId == "Sts2AiAutoPlay", "AutoPlayModId constant must remain stable");
+        Assert(SharedModContract.TeammateModId == "Sts2AiTeammate", "TeammateModId constant must remain stable");
+        Assert(SharedModContract.SharedObsHarmonyId == "sts2rl.spireobs.capture", "SharedObsHarmonyId constant must remain stable");
         RequireMethod(typeof(CharacterModelResolver), nameof(CharacterModelResolver.ResolveSnm), typeof(Func<string, bool>), typeof(string));
         RequireMethod(typeof(CharacterModelResolver), nameof(CharacterModelResolver.ResolveCoopSnm), typeof(Func<string, bool>), typeof(string), typeof(int));
         RequireMethod(typeof(CharacterModelResolver), nameof(CharacterModelResolver.HasCharacterModel), typeof(Func<string, bool>), typeof(string));
