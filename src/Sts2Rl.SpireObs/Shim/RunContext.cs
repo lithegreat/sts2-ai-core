@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Multiplayer;
@@ -26,10 +27,18 @@ public sealed class EpisodeCounters
 
 public sealed class RunContext
 {
+    // Share public draw-pile knowledge per live RunState so co-installed mods (e.g. Sts2AiAutoPlay and
+    // Sts2AiTeammate) constructing separate RunContext wrappers for the same run observe identical
+    // DrawKnowledgeTracker updates without overwriting one another.
+    private static readonly ConditionalWeakTable<RunState, DrawPileKnowledge> SharedDrawKnowledge = new();
+
     public RunContext(RunState run, EpisodeCounters counters)
     {
         Run = run;
         Counters = counters;
+        DrawKnowledge = run != null
+            ? SharedDrawKnowledge.GetValue(run, static _ => new DrawPileKnowledge())
+            : new DrawPileKnowledge();
     }
 
     public RunState Run { get; }
@@ -39,7 +48,7 @@ public sealed class RunContext
     public EpisodeCounters Counters { get; }
 
     /// <summary>Public draw-pile position knowledge maintained by read-only Harmony hooks (DrawKnowledgeTracker).</summary>
-    public DrawPileKnowledge DrawKnowledge { get; } = new DrawPileKnowledge();
+    public DrawPileKnowledge DrawKnowledge { get; }
 
     public bool IntentPerformed(Creature enemy) => SpireAdvisor.Game.IntentTracker.IntentPerformed(enemy);
 

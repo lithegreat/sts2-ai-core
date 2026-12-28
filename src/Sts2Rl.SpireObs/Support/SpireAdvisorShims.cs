@@ -82,20 +82,54 @@ namespace SpireAdvisor
             }
         }
 
-        public static RunContext? ResolveRunContext()
+        public static void UnregisterRunContextProvider(string ownerId)
         {
+            if (string.IsNullOrWhiteSpace(ownerId))
+            {
+                return;
+            }
             lock (ProvidersLock)
             {
-                for (int i = 0; i < ContextProviders.Count; i++)
+                for (int i = ContextProviders.Count - 1; i >= 0; i--)
                 {
-                    RunContext? ctx = ContextProviders[i].Provider();
+                    if (string.Equals(ContextProviders[i].OwnerId, ownerId, StringComparison.Ordinal))
+                    {
+                        ContextProviders.RemoveAt(i);
+                    }
+                }
+            }
+        }
+
+        public static RunContext? ResolveRunContext()
+        {
+            (string OwnerId, Func<RunContext?> Provider)[] snapshot;
+            lock (ProvidersLock)
+            {
+                snapshot = ContextProviders.ToArray();
+            }
+            for (int i = 0; i < snapshot.Length; i++)
+            {
+                try
+                {
+                    RunContext? ctx = snapshot[i].Provider();
                     if (ctx != null)
                     {
                         return ctx;
                     }
                 }
+                catch
+                {
+                    // Isolate failing provider so another co-installed mod's RunContext still resolves.
+                }
             }
-            return RunContextProvider?.Invoke();
+            try
+            {
+                return RunContextProvider?.Invoke();
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         private static readonly FieldInfo? IntentActedField =

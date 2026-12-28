@@ -40,7 +40,7 @@ public static class HudExtensionRegistry
             Extensions.Add(extension);
         }
     Notify:
-        Changed?.Invoke();
+        NotifyChangedSafe();
     }
 
     public static void Unregister(string id)
@@ -59,7 +59,27 @@ public static class HudExtensionRegistry
         }
         if (removed)
         {
-            Changed?.Invoke();
+            NotifyChangedSafe();
+        }
+    }
+
+    private static void NotifyChangedSafe()
+    {
+        Action? handlers = Changed;
+        if (handlers == null)
+        {
+            return;
+        }
+        foreach (Delegate d in handlers.GetInvocationList())
+        {
+            try
+            {
+                ((Action)d)();
+            }
+            catch (Exception ex)
+            {
+                GD.PrintErr($"[Sts2Rl.SpireObs] HudExtensionRegistry.Changed listener failed: {ex.Message}");
+            }
         }
     }
 
