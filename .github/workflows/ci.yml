@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  core-checks:
+    name: .NET 9 Core Tests & Upstream Sync
+    runs-on: ubuntu-latest
+    env:
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+    steps:
+      - name: Checkout (with spire-advisor submodule)
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Run Sts2Rl.Core.Tests
+        run: dotnet run --project tests/Sts2Rl.Core.Tests/Sts2Rl.Core.Tests.csproj -c Release
+
+      - name: Build Sts2Rl.PeAudit & Publicizer
+        run: |
+          dotnet build src/Sts2Rl.PeAudit/Sts2Rl.PeAudit.csproj -c Release
+          dotnet build tools/Publicizer/Publicizer.csproj -c Release
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify spire-advisor sync & PE-clean patches
+        run: python3 scripts/sync_spire_advisor.py --check
