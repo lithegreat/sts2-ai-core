@@ -439,6 +439,83 @@ public static class HudTheme
         return (new Vector2(centerXInHeader - m.PadLeft, centerYInHeader - m.PadTop), angle);
     }
 
+    /// <summary>
+    /// Aligns controls along the measured arched centerline of <c>reward_banner.png</c> (same geometry as
+    /// AiModOverlay's draggable header) and optionally pins a collapse clasp onto the right ribbon ear.
+    /// </summary>
+    public static void ApplyRibbonHeaderLayout(
+        PanelContainer headerPanel,
+        ReadOnlySpan<Control> rowItems,
+        HudStyle style,
+        bool isCollapsed,
+        Control? earButton = null,
+        Control? earOverlay = null)
+    {
+        bool curved = IsSpire(style) && HasRewardBannerTexture;
+        if (!curved)
+        {
+            foreach (Control item in rowItems)
+            {
+                item.Rotation = 0f;
+                item.PivotOffset = Vector2.Zero;
+            }
+            if (earButton != null)
+            {
+                earButton.Rotation = 0f;
+                earButton.PivotOffset = Vector2.Zero;
+            }
+            return;
+        }
+
+        Vector2 headerSize = headerPanel.Size;
+        if (headerSize.X <= 1f || headerSize.Y <= 1f)
+        {
+            return;
+        }
+
+        foreach (Control item in rowItems)
+        {
+            if (!item.Visible)
+            {
+                continue;
+            }
+            Vector2 sz = item.Size;
+            float centerX = item.Position.X + sz.X * 0.5f;
+            (float centerY, float angle) = EvaluateRibbonCurve(centerX, headerSize, isCollapsed);
+            item.PivotOffset = sz * 0.5f;
+            item.Rotation = angle;
+            item.Position = new Vector2(item.Position.X, centerY - sz.Y * 0.5f);
+        }
+
+        if (earButton != null && earOverlay != null && earButton.GetParent() == earOverlay)
+        {
+            Vector2 earBtnSize = earButton.GetCombinedMinimumSize();
+            earBtnSize = new Vector2(MathF.Max(20f, earBtnSize.X), MathF.Max(20f, earBtnSize.Y));
+            earButton.Size = earBtnSize;
+            (Vector2 earCenter, float earAngle) = EvaluateRibbonRightEar(headerSize, isCollapsed);
+            earButton.PivotOffset = earBtnSize * 0.5f;
+            earButton.Rotation = earAngle;
+            earButton.Position = earCenter - earBtnSize * 0.5f;
+        }
+    }
+
+    public static void ApplyOptionButtonStyle(OptionButton button, HudStyle style, int fontSize = 11)
+    {
+        ApplyToolbarButtonStyle(button, style);
+        button.AddThemeFontSizeOverride("font_size", fontSize);
+        PopupMenu? popup = button.GetPopup();
+        if (popup != null)
+        {
+            popup.AddThemeFontSizeOverride("font_size", fontSize + 1);
+            popup.AddThemeStyleboxOverride("panel", CreateCardStyle(style,
+                bg: IsSpire(style) ? new Color(0.14f, 0.125f, 0.11f, 0.98f) : ClassicPanelBg,
+                border: IsSpire(style) ? SpirePanelBorder : ClassicPanelBorder,
+                radius: 6, padX: 6, padY: 4));
+            popup.AddThemeColorOverride("font_color", GetTextPrimary(style));
+            popup.AddThemeColorOverride("font_hover_color", GetGoldAccent(style));
+        }
+    }
+
     public static StyleBox CreateHeaderStyle(HudStyle style, bool isDragging, bool isCollapsed)
     {
         if (!IsSpire(style))
