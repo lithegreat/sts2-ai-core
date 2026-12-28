@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using Godot;
+using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.CardRewardAlternatives;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
@@ -14,11 +15,88 @@ using SpireHost.Driver;
 namespace SpireAdvisor
 {
     /// <summary>
-    /// Thin bridge connecting PlayerAiMod to upstream SpireAdvisor hooks compiled directly from third_party/spire-advisor.
+    /// Thin bridge connecting STS2 AI mods (Sts2AiAutoPlay, Sts2AiTeammate) to upstream SpireAdvisor hooks
+    /// compiled directly from third_party/spire-advisor. Safe for side-by-side co-installation in the same
+    /// shared AssemblyLoadContext: Harmony capture hooks install at most once and RunContext providers compose.
     /// </summary>
     public static class SpireObsBridge
     {
+        private static readonly object HooksLock = new();
+        private static readonly object ProvidersLock = new();
+        private static readonly List<(string OwnerId, Func<RunContext?> Provider)> ContextProviders = new(4);
+        private static bool _obsHooksInstalled;
+
+        /// <summary>
+        /// Backwards-compatible single-provider slot. New callers should prefer
+        /// <see cref="RegisterRunContextProvider"/> so multiple co-installed mods never overwrite each other.
+        /// </summary>
         public static Func<RunContext?>? RunContextProvider { get; set; }
+
+        public static bool IsObsHooksInstalled => _obsHooksInstalled;
+
+        /// <summary>
+        /// Installs all shared SpireObs Harmony capture hooks exactly once across the process.
+        /// Calling this from multiple co-installed mods is idempotent and never double-patches.
+        /// </summary>
+        public static bool EnsureObsHooksInstalled(string harmonyId = "sts2rl.spireobs.capture")
+        {
+            lock (HooksLock)
+            {
+                if (_obsHooksInstalled)
+                {
+                    return false;
+                }
+                var harmony = new Harmony(harmonyId);
+                SelectionCapture.Install(harmony);
+                IntentTracker.Install(harmony);
+                PreviewCloneGuard.Install(harmony);
+                AsyncActivityTracker.Install(harmony);
+                DrawKnowledgeTracker.Install(harmony);
+                _obsHooksInstalled = true;
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// Registers or updates a named RunContext provider. <see cref="ResolveRunContext"/> returns the
+        /// first non-null RunContext across all registered providers, letting co-installed mods share
+        /// DrawKnowledgeTracker cleanly without overwriting one another.
+        /// </summary>
+        public static void RegisterRunContextProvider(string ownerId, Func<RunContext?> provider)
+        {
+            if (string.IsNullOrWhiteSpace(ownerId) || provider == null)
+            {
+                return;
+            }
+            lock (ProvidersLock)
+            {
+                for (int i = 0; i < ContextProviders.Count; i++)
+                {
+                    if (string.Equals(ContextProviders[i].OwnerId, ownerId, StringComparison.Ordinal))
+                    {
+                        ContextProviders[i] = (ownerId, provider);
+                        return;
+                    }
+                }
+                ContextProviders.Add((ownerId, provider));
+            }
+        }
+
+        public static RunContext? ResolveRunContext()
+        {
+            lock (ProvidersLock)
+            {
+                for (int i = 0; i < ContextProviders.Count; i++)
+                {
+                    RunContext? ctx = ContextProviders[i].Provider();
+                    if (ctx != null)
+                    {
+                        return ctx;
+                    }
+                }
+            }
+            return RunContextProvider?.Invoke();
+        }
 
         private static readonly FieldInfo? IntentActedField =
             typeof(IntentTracker).GetField("_acted", BindingFlags.NonPublic | BindingFlags.Static);
@@ -67,8 +145,8 @@ namespace SpireAdvisor
     {
         internal sealed class LoopBridge
         {
-            public RunContext? CurrentRunContext => SpireObsBridge.RunContextProvider?.Invoke();
-            public RunContext? CurrentRunContextFromHook => SpireObsBridge.RunContextProvider?.Invoke();
+            public RunContext? CurrentRunContext => SpireObsBridge.ResolveRunContext();
+            public RunContext? CurrentRunContextFromHook => SpireObsBridge.ResolveRunContext();
         }
 
         public static LoopBridge Loop { get; } = new();
