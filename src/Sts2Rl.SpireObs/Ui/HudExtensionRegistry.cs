@@ -14,6 +14,7 @@ public interface IHostHudExtension
     string Id { get; }
     Control BuildControl();
     void OnHostThemeChanged(HudStyle style, string language);
+    void OnHostCompactChanged(bool compact) { }
 }
 
 public static class HudExtensionRegistry
