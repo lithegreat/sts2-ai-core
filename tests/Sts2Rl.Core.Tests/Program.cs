@@ -14,6 +14,7 @@ internal static class Program
         TestTensorOpsDotAndSigmoid();
         TestSaveLoadGuard();
         TestUxGuardRules();
+        TestActChangeWaitGuard();
         Console.WriteLine($"ALL {_passed} Sts2Rl.Core.Tests PASSED.");
         return 0;
     }
@@ -77,5 +78,24 @@ internal static class Program
         List<int> bans = UxGuardRules.GetRewardOrderingBans(rewards, Array.Empty<string>(), prioritizeFreeRewards: true);
         Assert(bans.Contains(0), "Card reward should be deferred while Gold/Relic unclaimed");
         Assert(bans.Contains(1), "Gold should be deferred before BOWLER_HAT relic");
+    }
+
+    private static void TestActChangeWaitGuard()
+    {
+        Assert(
+            !ActionQueueActivityClassifier.IsWaitingForActChangeTeammates(4, 0, new[] { false, false, false, false }),
+            "Normal multiplayer reward screen (local not ready) must never wait");
+        Assert(
+            !ActionQueueActivityClassifier.IsWaitingForActChangeTeammates(4, 0, new[] { false, true, true, true }),
+            "Teammates ready before local player must not block local reward screen");
+        Assert(
+            ActionQueueActivityClassifier.IsWaitingForActChangeTeammates(4, 0, new[] { true, false, false, false }),
+            "Local player already voted for next act while teammates are unready must wait");
+        Assert(
+            !ActionQueueActivityClassifier.IsWaitingForActChangeTeammates(4, 0, new[] { true, true, true, true }),
+            "All players ready must not wait");
+        Assert(
+            !ActionQueueActivityClassifier.IsWaitingForActChangeTeammates(1, 0, new[] { true }),
+            "Singleplayer must never wait for teammates");
     }
 }

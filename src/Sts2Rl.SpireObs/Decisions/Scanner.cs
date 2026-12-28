@@ -628,7 +628,10 @@ public sealed class Scanner
             }
             // Co-op Act Boss reward screen: local player already voted to advance to the next act;
             // wait quietly for teammates instead of clicking the disabled Proceed button repeatedly.
-            if (run.Players.Count > 1 && rm.ActChangeSynchronizer?.IsWaitingForOtherPlayers() == true)
+            if (ActionQueueActivityClassifier.IsWaitingForActChangeTeammates(
+                    run.Players.Count,
+                    localSeat,
+                    rm.ActChangeSynchronizer?._readyPlayers))
             {
                 r.Note = "waiting for teammates (next act)";
                 return false;

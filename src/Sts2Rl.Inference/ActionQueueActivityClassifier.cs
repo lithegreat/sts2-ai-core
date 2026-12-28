@@ -195,4 +195,34 @@ public static class ActionQueueActivityClassifier
             && localSeatHasVoted
             && !manualStepRequested;
     }
+
+    /// <summary>
+    /// Returns true only when the local player has already voted to advance to the next act on an
+    /// Act Boss reward screen and at least one remote teammate has not yet voted.
+    /// Note: STS2's own ActChangeSynchronizer.IsWaitingForOtherPlayers() only checks whether any
+    /// other seat is not ready (ignoring whether the local seat is ready), so calling it directly
+    /// returns true on every normal multiplayer reward screen.
+    /// </summary>
+    public static bool IsWaitingForActChangeTeammates(
+        int playerCount,
+        int localSeat,
+        IReadOnlyList<bool>? readyPlayers)
+    {
+        if (playerCount <= 1 || readyPlayers == null || localSeat < 0 || localSeat >= readyPlayers.Count)
+        {
+            return false;
+        }
+        if (!readyPlayers[localSeat])
+        {
+            return false;
+        }
+        for (int i = 0; i < readyPlayers.Count; i++)
+        {
+            if (i != localSeat && !readyPlayers[i])
+            {
+                return true;
+            }
+        }
+        return false;
+    }
 }
