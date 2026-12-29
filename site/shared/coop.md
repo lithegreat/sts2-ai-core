@@ -2,13 +2,13 @@
 
 和朋友组 2 人、3 人或 4 人局时，**你什么设置都不用改**！进房间后，本 Mod 会自动切换成专门的联机合作 AI，陪你一起默契配合。
 
-## 实机演示：多人联机 Boss 战
+## 实机演示：AI 助手与 AI 队友
 
 <div class="video-embed">
-  <iframe src="https://player.bilibili.com/player.html?bvid=BV1bH2nzrEWs&amp;autoplay=0" title="杀戮尖塔2 多人联机AI模组 演示 - Boss战" allowfullscreen loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+  <iframe src="https://player.bilibili.com/player.html?bvid=BV1zC2uzoEEx&amp;autoplay=0" title="《杀戮尖塔 2》开源 AI 助手 &amp; AI 队友实机演示" allowfullscreen loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
 </div>
 
-如果上方播放器无法加载，可以直接前往 B 站观看：[杀戮尖塔2 多人联机AI模组 演示 - Boss战](https://www.bilibili.com/video/BV1bH2nzrEWs/)。
+如果上方播放器无法加载，可以直接前往 B 站观看：[《杀戮尖塔 2》开源 AI 助手 & AI 队友实机演示](https://www.bilibili.com/video/BV1zC2uzoEEx/)。
 
 ## 它会帮你们做什么？
 
