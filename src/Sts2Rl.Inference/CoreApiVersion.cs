@@ -11,7 +11,7 @@ namespace Sts2Rl.Inference;
 public static class CoreApiVersion
 {
     public const int Major = 1;
-    public const int Minor = 1;
+    public const int Minor = 2;
 
     public static string Display => $"{Major}.{Minor}";
 
