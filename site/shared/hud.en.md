@@ -23,7 +23,7 @@ Want to stop the AI from buying **Circlets** in the shop, or avoid double-edged 
 
 - **Two ways to open the same Settings window**:
   - **In-run**: Click **Set** in the HUD header.
-  - **Main menu / Game Settings**: Open the game's native **Settings** screen and click **AI Copilot Settings** to configure your blacklist before starting a run.
+  - **Main menu / Game Settings**: Open the game's native **Settings** screen and click **AI Helper Settings** to configure your blacklist before starting a run.
 - **Search all vanilla & modded cards/relics**: Search by localized display name or internal ID (e.g. `Circlet` or modded relic names) and toggle entries on/off. Changes save immediately and also apply automatically to AI teammates if you use the AI Teammate mod.
 - **Right-click quick-ban**: On shop, reward, card reward, treasure, or Ancient relic offers, **right-click a suggestion row** in the HUD to blacklist that card or relic on the spot.
 - **Configurable scope**:
