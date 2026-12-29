@@ -139,7 +139,7 @@ public static class CombatStateFingerprint
             }
 
             h = MixInt(h, pcs.Energy);
-            h = MixInt(h, pcs.MaxEnergy);
+            h = MixInt(h, p.MaxEnergy); // Base field only (pcs.MaxEnergy invokes Hook.ModifyMaxEnergy).
             h = MixInt(h, pcs.Stars);
             h = MixInt(h, (int)pcs.Phase);
 
