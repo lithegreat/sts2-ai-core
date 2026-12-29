@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Godot;
 using MegaCrit.Sts2.Core.Entities.CardRewardAlternatives;
 using MegaCrit.Sts2.Core.Entities.Creatures;
@@ -211,6 +212,63 @@ public static class SpireUiAnchors
         return character?.Hitbox;
     }
 
+    private sealed class ClipAncestorsEntry
+    {
+        public Node? ImmediateParent;
+        public Control[] ClipAncestors = Array.Empty<Control>();
+    }
+
+    private static readonly ConditionalWeakTable<Control, ClipAncestorsEntry> ClipCache = new();
+
+    private static Control[] GetClipAncestors(Control control)
+    {
+        Node? directParent = control.GetParent();
+        if (ClipCache.TryGetValue(control, out ClipAncestorsEntry? entry)
+            && ReferenceEquals(entry.ImmediateParent, directParent))
+        {
+            Control[] cached = entry.ClipAncestors;
+            bool valid = true;
+            for (int i = 0; i < cached.Length; i++)
+            {
+                if (!GodotObject.IsInstanceValid(cached[i]))
+                {
+                    valid = false;
+                    break;
+                }
+            }
+            if (valid)
+            {
+                return cached;
+            }
+        }
+
+        List<Control>? found = null;
+        for (Node? node = directParent; node != null; node = node.GetParent())
+        {
+            // The card grid scrolls its rows without clipping them; other lists clip.
+            if (node is Control parent && (parent is NCardGrid || parent.ClipContents))
+            {
+                (found ??= new List<Control>(2)).Add(parent);
+            }
+        }
+
+        Control[] result = found == null ? Array.Empty<Control>() : found.ToArray();
+        if (entry == null)
+        {
+            ClipCache.AddOrUpdate(control, new ClipAncestorsEntry
+            {
+                ImmediateParent = directParent,
+                ClipAncestors = result,
+            });
+        }
+        else
+        {
+            entry.ImmediateParent = directParent;
+            entry.ClipAncestors = result;
+        }
+        return result;
+    }
+
     /// <summary>
     /// The anchor's current rectangle and the top of the area it is seen in. False once its control is gone,
     /// hidden, scrolled out of view, or reused for another card.
@@ -239,15 +297,11 @@ public static class SpireUiAnchors
             rect = rect.Merge(new Rect2(name.GlobalPosition, name.GetMinimumSize()));
         }
         Rect2 area = viewport;
-        bool scrolls = false;
-        for (Node? node = control.GetParent(); node != null; node = node.GetParent())
+        Control[] clipAncestors = GetClipAncestors(control);
+        bool scrolls = clipAncestors.Length > 0;
+        for (int i = 0; i < clipAncestors.Length; i++)
         {
-            // The card grid scrolls its rows without clipping them; other lists clip.
-            if (node is Control parent && (parent is NCardGrid || parent.ClipContents))
-            {
-                area = area.Intersection(parent.GetGlobalRect());
-                scrolls = true;
-            }
+            area = area.Intersection(clipAncestors[i].GetGlobalRect());
         }
         areaTop = area.Position.Y;
         // Inside a list half a card may be cut off, so require its middle; elsewhere any part on screen will do.

@@ -263,50 +263,214 @@ public sealed partial class SpireNetModel
         Array.Copy(H, 0, P_v0, 0, v0 * d);
         if (A > 0) Array.Copy(H, a0 * d, P_act, 0, A * d);
 
-        for (int i = 0; i < T; i++)
+        int[] ownMap = ArrayPool<int>.Shared.Rent(N);
+        int[] relMap = ArrayPool<int>.Shared.Rent(N);
+        int[] ownRows = ArrayPool<int>.Shared.Rent(N);
+        int[] relRows = ArrayPool<int>.Shared.Rent(N);
+        try
         {
-            Span<float> tokDst = P_v0.AsSpan(i * d, d);
-            int r0 = sample.Rel[i * 3 + 0];
-            if (r0 >= 0 && r0 < N)
+            ownMap.AsSpan(0, N).Fill(-1);
+            relMap.AsSpan(0, N).Fill(-1);
+            int nOwn = 0;
+            int nRel = 0;
+
+            for (int i = 0; i < T; i++)
             {
-                LinearNoBiasInto(H.AsSpan(r0 * d, d), _linkOwnW, tmpD, d, d);
-                AddInPlace(tokDst, tmpD, d);
+                int r0 = sample.Rel[i * 3 + 0];
+                if ((uint)r0 < (uint)N && ownMap[r0] < 0)
+                {
+                    ownMap[r0] = nOwn;
+                    ownRows[nOwn++] = r0;
+                }
+                int r1 = sample.Rel[i * 3 + 1];
+                if ((uint)r1 < (uint)N && relMap[r1] < 0)
+                {
+                    relMap[r1] = nRel;
+                    relRows[nRel++] = r1;
+                }
             }
-            int r1 = sample.Rel[i * 3 + 1];
-            if (r1 >= 0 && r1 < N)
+            for (int ki = 0; ki < Nk; ki++)
             {
-                LinearNoBiasInto(H.AsSpan(r1 * d, d), _linkRelW, tmpD, d, d);
-                AddInPlace(tokDst, tmpD, d);
+                int r1 = sample.Rel[(k0 + ki) * 3 + 1];
+                if ((uint)r1 < (uint)N && relMap[r1] < 0)
+                {
+                    relMap[r1] = nRel;
+                    relRows[nRel++] = r1;
+                }
+            }
+
+            if (nOwn > 0)
+            {
+                float[] ownIn = pool.Rent(nOwn * d);
+                float[] ownOut = pool.Rent(nOwn * d);
+                try
+                {
+                    for (int u = 0; u < nOwn; u++)
+                    {
+                        H.AsSpan(ownRows[u] * d, d).CopyTo(ownIn.AsSpan(u * d, d));
+                    }
+                    if (nOwn >= 64 && d >= 256)
+                    {
+                        Parallel.For(0, MaxWorkers, ParallelOpts, w =>
+                        {
+                            PartitionRange(d, MaxWorkers, w, out int oStart, out int oEnd);
+                            if (oStart < oEnd)
+                            {
+                                LinearBatchRange(ownIn, d, _linkOwnW, default, ownOut, d, nOwn, d, oStart, oEnd, addToOutput: false);
+                            }
+                        });
+                    }
+                    else
+                    {
+                        LinearBatchRange(ownIn, d, _linkOwnW, default, ownOut, d, nOwn, d, 0, d, addToOutput: false);
+                    }
+                    for (int i = 0; i < T; i++)
+                    {
+                        int r0 = sample.Rel[i * 3 + 0];
+                        if ((uint)r0 < (uint)N)
+                        {
+                            AddInPlace(P_v0.AsSpan(i * d, d), ownOut.AsSpan(ownMap[r0] * d, d), d);
+                        }
+                    }
+                }
+                finally
+                {
+                    pool.Return(ownOut);
+                    pool.Return(ownIn);
+                }
+            }
+
+            if (nRel > 0)
+            {
+                float[] relIn = pool.Rent(nRel * d);
+                float[] relOut = pool.Rent(nRel * d);
+                try
+                {
+                    for (int u = 0; u < nRel; u++)
+                    {
+                        H.AsSpan(relRows[u] * d, d).CopyTo(relIn.AsSpan(u * d, d));
+                    }
+                    if (nRel >= 64 && d >= 256)
+                    {
+                        Parallel.For(0, MaxWorkers, ParallelOpts, w =>
+                        {
+                            PartitionRange(d, MaxWorkers, w, out int oStart, out int oEnd);
+                            if (oStart < oEnd)
+                            {
+                                LinearBatchRange(relIn, d, _linkRelW, default, relOut, d, nRel, d, oStart, oEnd, addToOutput: false);
+                            }
+                        });
+                    }
+                    else
+                    {
+                        LinearBatchRange(relIn, d, _linkRelW, default, relOut, d, nRel, d, 0, d, addToOutput: false);
+                    }
+                    for (int i = 0; i < T; i++)
+                    {
+                        int r1 = sample.Rel[i * 3 + 1];
+                        if ((uint)r1 < (uint)N)
+                        {
+                            AddInPlace(P_v0.AsSpan(i * d, d), relOut.AsSpan(relMap[r1] * d, d), d);
+                        }
+                    }
+                    for (int ki = 0; ki < Nk; ki++)
+                    {
+                        int row = k0 + ki;
+                        int r1 = sample.Rel[row * 3 + 1];
+                        if ((uint)r1 < (uint)N)
+                        {
+                            AddInPlace(P_v0.AsSpan(row * d, d), relOut.AsSpan(relMap[r1] * d, d), d);
+                        }
+                    }
+                }
+                finally
+                {
+                    pool.Return(relOut);
+                    pool.Return(relIn);
+                }
             }
         }
-        for (int ki = 0; ki < Nk; ki++)
+        finally
         {
-            int row = k0 + ki;
-            int r1 = sample.Rel[row * 3 + 1];
-            if (r1 >= 0 && r1 < N)
-            {
-                LinearNoBiasInto(H.AsSpan(r1 * d, d), _linkRelW, tmpD, d, d);
-                AddInPlace(P_v0.AsSpan(row * d, d), tmpD, d);
-            }
+            ArrayPool<int>.Shared.Return(relRows);
+            ArrayPool<int>.Shared.Return(ownRows);
+            ArrayPool<int>.Shared.Return(relMap);
+            ArrayPool<int>.Shared.Return(ownMap);
         }
 
-        // 3a. Pool VARS -> tokens / kids / actions via phi_var
+        // 3a. Pool VARS -> tokens / kids / actions via batched phi_var
         float[] normBuf = new float[d];
         float[] mlpBuf = new float[d];
-        for (int vi = 0; vi < Nv; vi++)
+        if (Nv > 0)
         {
-            int row = v0 + vi;
-            int dstIdx = sample.Rel[row * 3 + 0];
-            if (dstIdx < 0 || dstIdx >= N) continue;
+            float[] varNorm = pool.Rent(Nv * d);
+            float[] varHid = pool.Rent(Nv * d);
+            int[] varDst = ArrayPool<int>.Shared.Rent(Nv);
+            try
+            {
+                int vCount = 0;
+                for (int vi = 0; vi < Nv; vi++)
+                {
+                    int row = v0 + vi;
+                    int dstIdx = sample.Rel[row * 3 + 0];
+                    if ((uint)dstIdx >= (uint)N || (dstIdx >= v0 && dstIdx < a0)) continue;
+                    LayerNormNoAffine(H.AsSpan(row * d, d), varNorm.AsSpan(vCount * d, d));
+                    varDst[vCount++] = dstIdx;
+                }
 
-            NormMlp(H.AsSpan(row * d, d), _phiVar0W, _phiVar0B, _phiVar2W, _phiVar2B, normBuf, mlpBuf, tmpD, d, d);
-            if (dstIdx < v0)
-            {
-                AddInPlace(P_v0.AsSpan(dstIdx * d, d), tmpD, d);
+                if (vCount > 0)
+                {
+                    if (vCount >= 64 && d >= 256)
+                    {
+                        Parallel.For(0, MaxWorkers, ParallelOpts, w =>
+                        {
+                            PartitionRange(d, MaxWorkers, w, out int oStart, out int oEnd);
+                            if (oStart < oEnd)
+                            {
+                                LinearBatchRange(varNorm, d, _phiVar0W, _phiVar0B, varHid, d, vCount, d, oStart, oEnd, addToOutput: false);
+                                int len = oEnd - oStart;
+                                for (int idx = 0; idx < vCount; idx++)
+                                {
+                                    GeluTanhInPlace(varHid.AsSpan(idx * d + oStart, len));
+                                }
+                            }
+                        });
+                        Parallel.For(0, MaxWorkers, ParallelOpts, w =>
+                        {
+                            PartitionRange(d, MaxWorkers, w, out int oStart, out int oEnd);
+                            if (oStart < oEnd)
+                            {
+                                LinearBatchRange(varHid, d, _phiVar2W, _phiVar2B, varNorm, d, vCount, d, oStart, oEnd, addToOutput: false);
+                            }
+                        });
+                    }
+                    else
+                    {
+                        LinearBatchRange(varNorm, d, _phiVar0W, _phiVar0B, varHid, d, vCount, d, 0, d, addToOutput: false);
+                        GeluTanhInPlace(varHid.AsSpan(0, vCount * d));
+                        LinearBatchRange(varHid, d, _phiVar2W, _phiVar2B, varNorm, d, vCount, d, 0, d, addToOutput: false);
+                    }
+
+                    for (int idx = 0; idx < vCount; idx++)
+                    {
+                        int dstIdx = varDst[idx];
+                        ReadOnlySpan<float> srcSlice = varNorm.AsSpan(idx * d, d);
+                        if (dstIdx < v0)
+                        {
+                            AddInPlace(P_v0.AsSpan(dstIdx * d, d), srcSlice, d);
+                        }
+                        else
+                        {
+                            AddInPlace(P_act.AsSpan((dstIdx - a0) * d, d), srcSlice, d);
+                        }
+                    }
+                }
             }
-            else if (dstIdx >= a0)
+            finally
             {
-                AddInPlace(P_act.AsSpan((dstIdx - a0) * d, d), tmpD, d);
+                ArrayPool<int>.Shared.Return(varDst);
+                pool.Return(varHid);
+                pool.Return(varNorm);
             }
         }
 
@@ -681,58 +845,124 @@ public sealed partial class SpireNetModel
             AddInPlace(h.AsSpan(0, d), dts1PostGlobal, d);
         }
 
-        // 6. Action scoring head
+        // 6. Action scoring head (batched act_refs & act_score1)
         ReadOnlySpan<float> g = h.AsSpan(0, d);
-        float[] ctxTerm = new float[d];
-        LinearNoBiasInto(g, _actCtxW, ctxTerm, d, d);
-
-        float[] refConcat = new float[3 * d];
-        float[] actVec = new float[d];
+        float[] ctxTerm = pool.Rent(d);
         float[] logits = new float[A];
         float[] probs = new float[A];
-
-        for (int i = 0; i < A; i++)
+        try
         {
-            int row = a0 + i;
-            int r0 = sample.Rel[row * 3 + 0];
-            int r1 = sample.Rel[row * 3 + 1];
-            int r2 = sample.Rel[row * 3 + 2];
+            LinearNoBiasInto(g, _actCtxW, ctxTerm, d, d);
 
-            if (r0 >= 0 && r0 < T) h.AsSpan(r0 * d, d).CopyTo(refConcat.AsSpan(0, d));
-            else refConcat.AsSpan(0, d).Clear();
-
-            if (r1 >= 0 && r1 < T)
+            if (A > 0)
             {
-                h.AsSpan(r1 * d, d).CopyTo(refConcat.AsSpan(d, d));
-                if (_hasMendTargetGate && r1 >= 2 && r1 < 2 + nSeats)
+                int d3 = 3 * d;
+                float[] refBatch = pool.Rent(A * d3);
+                float[] actBatch = pool.Rent(A * d);
+                float[] actNorm = pool.Rent(A * d);
+                float[] actHid = pool.Rent(A * d);
+                try
                 {
-                    Span<float> tgtSpan = refConcat.AsSpan(d, d);
-                    for (int k = 0; k < d; k++) tgtSpan[k] *= _mendTargetGate;
+                    for (int i = 0; i < A; i++)
+                    {
+                        int row = a0 + i;
+                        int r0 = sample.Rel[row * 3 + 0];
+                        int r1 = sample.Rel[row * 3 + 1];
+                        int r2 = sample.Rel[row * 3 + 2];
+                        Span<float> refRow = refBatch.AsSpan(i * d3, d3);
+
+                        if (r0 >= 0 && r0 < T) h.AsSpan(r0 * d, d).CopyTo(refRow.Slice(0, d));
+                        else refRow.Slice(0, d).Clear();
+
+                        if (r1 >= 0 && r1 < T)
+                        {
+                            Span<float> tgtSpan = refRow.Slice(d, d);
+                            h.AsSpan(r1 * d, d).CopyTo(tgtSpan);
+                            if (_hasMendTargetGate && r1 >= 2 && r1 < 2 + nSeats)
+                            {
+                                for (int k = 0; k < d; k++) tgtSpan[k] *= _mendTargetGate;
+                            }
+                        }
+                        else refRow.Slice(d, d).Clear();
+
+                        if (r2 >= 0 && r2 < T) h.AsSpan(r2 * d, d).CopyTo(refRow.Slice(2 * d, d));
+                        else refRow.Slice(2 * d, d).Clear();
+                    }
+
+                    if (A >= 24 && d >= 256)
+                    {
+                        Parallel.For(0, MaxWorkers, ParallelOpts, w =>
+                        {
+                            PartitionRange(d, MaxWorkers, w, out int oStart, out int oEnd);
+                            if (oStart < oEnd)
+                            {
+                                LinearBatchRange(refBatch, d3, _actRefsW, default, actBatch, d, A, d3, oStart, oEnd, addToOutput: false);
+                            }
+                        });
+                    }
+                    else
+                    {
+                        LinearBatchRange(refBatch, d3, _actRefsW, default, actBatch, d, A, d3, 0, d, addToOutput: false);
+                    }
+
+                    ReadOnlySpan<float> ctxSpan = ctxTerm.AsSpan(0, d);
+                    for (int i = 0; i < A; i++)
+                    {
+                        Span<float> av = actBatch.AsSpan(i * d, d);
+                        AddInPlace(av, P_act.AsSpan(i * d, d), d);
+                        AddInPlace(av, ctxSpan, d);
+                        if (cmActDelta != null)
+                        {
+                            AddInPlace(av, cmActDelta.AsSpan(i * d, d), d);
+                        }
+                        LayerNormNoAffine(av, actNorm.AsSpan(i * d, d));
+                    }
+
+                    if (A >= 64 && d >= 256)
+                    {
+                        Parallel.For(0, MaxWorkers, ParallelOpts, w =>
+                        {
+                            PartitionRange(d, MaxWorkers, w, out int oStart, out int oEnd);
+                            if (oStart < oEnd)
+                            {
+                                LinearBatchRange(actNorm, d, _actScore1W, _actScore1B, actHid, d, A, d, oStart, oEnd, addToOutput: false);
+                                int len = oEnd - oStart;
+                                for (int i = 0; i < A; i++)
+                                {
+                                    GeluTanhInPlace(actHid.AsSpan(i * d + oStart, len));
+                                }
+                            }
+                        });
+                    }
+                    else
+                    {
+                        LinearBatchRange(actNorm, d, _actScore1W, _actScore1B, actHid, d, A, d, 0, d, addToOutput: false);
+                        GeluTanhInPlace(actHid.AsSpan(0, A * d));
+                    }
+
+                    for (int i = 0; i < A; i++)
+                    {
+                        float logit = Dot(actHid.AsSpan(i * d, d), _actScore3W);
+                        if (dts1CardLogitTok != null)
+                        {
+                            int r0 = sample.Rel[(a0 + i) * 3 + 0];
+                            if (r0 >= 0 && r0 < T) logit += dts1CardLogitTok[r0];
+                        }
+                        logits[i] = logit;
+                    }
+                }
+                finally
+                {
+                    pool.Return(actHid);
+                    pool.Return(actNorm);
+                    pool.Return(actBatch);
+                    pool.Return(refBatch);
                 }
             }
-            else refConcat.AsSpan(d, d).Clear();
-
-            if (r2 >= 0 && r2 < T) h.AsSpan(r2 * d, d).CopyTo(refConcat.AsSpan(2 * d, d));
-            else refConcat.AsSpan(2 * d, d).Clear();
-
-            P_act.AsSpan(i * d, d).CopyTo(actVec);
-            LinearNoBiasInto(refConcat, _actRefsW, tmpD, 3 * d, d);
-            AddInPlace(actVec, tmpD, d);
-            AddInPlace(actVec, ctxTerm, d);
-            if (cmActDelta != null)
-            {
-                AddInPlace(actVec, cmActDelta.AsSpan(i * d, d), d);
-            }
-
-            LayerNormNoAffine(actVec, normBuf);
-            LinearInto(normBuf, _actScore1W, _actScore1B, mlpBuf, d, d);
-            GeluTanhInPlace(mlpBuf);
-            float logit = Dot(mlpBuf, _actScore3W);
-            if (dts1CardLogitTok != null && r0 >= 0 && r0 < T)
-            {
-                logit += dts1CardLogitTok[r0];
-            }
-            logits[i] = logit;
+        }
+        finally
+        {
+            pool.Return(ctxTerm);
         }
 
         // Apply optional banned action indices (e.g. CycleBan)
