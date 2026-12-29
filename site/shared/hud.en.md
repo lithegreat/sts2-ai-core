@@ -17,6 +17,20 @@ This page walks through every visual piece on screen so nothing feels mysterious
 - **Classic Theme**: A sleek dark frosted-glass panel (kept automatically if you already had saved settings from an older version).
 - Click the **Spire / Classic** button in the header to switch instantly.
 
+## Settings Window & Card/Relic Blacklist
+
+Want to stop the AI from buying **Circlets** in the shop, or avoid double-edged relics from a third-party relic mod? Add them to the blacklist:
+
+- **Two ways to open the same Settings window**:
+  - **In-run**: Click **Set** in the HUD header.
+  - **Main menu / Game Settings**: Open the game's native **Settings** screen and click **AI Copilot Settings** to configure your blacklist before starting a run.
+- **Search all vanilla & modded cards/relics**: Search by localized display name or internal ID (e.g. `Circlet` or modded relic names) and toggle entries on/off. Changes save immediately and also apply automatically to AI teammates if you use the AI Teammate mod.
+- **Right-click quick-ban**: On shop, reward, card reward, treasure, or Ancient relic offers, **right-click a suggestion row** in the HUD to blacklist that card or relic on the spot.
+- **Configurable scope**:
+  - **Permanent only (default)**: Blocks shop cards/relics, reward relics/special cards, card rewards, treasure relics, Ancient relic offers, bundles, Dolly's Mirror duplication, and non-combat picks.
+  - **Include combat picks**: Also blocks temporary in-combat Choose-a-Card offers (such as Discovery).
+- **Safe by design**: The blacklist only restricts *acquiring* items—it never blocks playing, removing, upgrading, transforming, or discarding cards you already own. If every option on a mandatory screen is blacklisted with no Skip/Proceed, the AI falls back cleanly so it never softlocks.
+
 ## Toolbar Buttons (Left to Right)
 
 1. **Step (`F7`)**: Play the #1 suggestion right now.

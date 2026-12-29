@@ -18,6 +18,7 @@ internal static class Program
         TestTensorOpsDotAndSigmoid();
         TestSaveLoadGuard();
         TestUxGuardRules();
+        TestAcquisitionBlacklist();
         TestActChangeWaitGuard();
         TestCoreApiVersion();
         TestSharedSnmModelCache();
@@ -85,6 +86,92 @@ internal static class Program
         List<int> bans = UxGuardRules.GetRewardOrderingBans(rewards, Array.Empty<string>(), prioritizeFreeRewards: true);
         Assert(bans.Contains(0), "Card reward should be deferred while Gold/Relic unclaimed");
         Assert(bans.Contains(1), "Gold should be deferred before BOWLER_HAT relic");
+    }
+
+    private static void TestAcquisitionBlacklist()
+    {
+        // Default blacklist must be empty (no pre-seeded Circlet) with PermanentOnly scope.
+        AcquisitionBlacklist fresh = AcquisitionBlacklistCodec.Deserialize(null);
+        Assert(fresh.IsEmpty && fresh.Scope == BlacklistScope.PermanentOnly && !fresh.IsRelicBanned("CIRCLET"),
+            "Default blacklist must be empty with PermanentOnly scope.");
+
+        // Codec normalization, deduplication, round-trip, and malformed JSON resilience.
+        var dirty = new AcquisitionBlacklist
+        {
+            Scope = BlacklistScope.AllAcquisitions,
+            RelicIds = new List<string> { " circlet ", "CIRCLET", "", "mod_bad_relic" },
+            CardIds = new List<string> { "strike", "  STRIKE  " },
+        };
+        string json = AcquisitionBlacklistCodec.Serialize(dirty);
+        AcquisitionBlacklist restored = AcquisitionBlacklistCodec.Deserialize(json);
+        Assert(restored.Scope == BlacklistScope.AllAcquisitions
+            && restored.RelicIds.Count == 2
+            && restored.IsRelicBanned("circlet")
+            && restored.IsRelicBanned("MOD_BAD_RELIC")
+            && restored.CardIds.Count == 1
+            && restored.IsCardBanned("STRIKE"),
+            "Blacklist codec must normalize, deduplicate, and round-trip cleanly.");
+        Assert(AcquisitionBlacklistCodec.Deserialize("{bad json").IsEmpty,
+            "Malformed blacklist JSON must fall back to empty blacklist.");
+
+        // PermanentOnly vs AllAcquisitions scope filtering + bundle deduplication.
+        var permanentBl = new AcquisitionBlacklist
+        {
+            Scope = BlacklistScope.PermanentOnly,
+            RelicIds = new List<string> { "CIRCLET" },
+            CardIds = new List<string> { "CURSED_MOD_CARD" },
+        };
+        var shopCandidates = new List<BlacklistActionCandidate>
+        {
+            new(0, BlacklistItemKind.Relic, "CIRCLET"),
+            new(1, BlacklistItemKind.Card, "CURSED_MOD_CARD"),
+            new(2, BlacklistItemKind.Card, "GOOD_CARD"),
+        };
+        List<int> shopBans = AcquisitionBlacklistRules.GetBannedActionIndices(shopCandidates, localActionCount: 4, permanentBl);
+        Assert(shopBans.Count == 2 && shopBans.Contains(0) && shopBans.Contains(1),
+            "Shop/permanent blacklist must ban matching cards and relics while keeping other actions.");
+
+        var combatChoose = new List<BlacklistActionCandidate>
+        {
+            new(0, BlacklistItemKind.Card, "CURSED_MOD_CARD", IsInCombatTemporary: true),
+            new(1, BlacklistItemKind.Card, "GOOD_CARD", IsInCombatTemporary: true),
+        };
+        Assert(AcquisitionBlacklistRules.GetBannedActionIndices(combatChoose, localActionCount: 2, permanentBl).Count == 0,
+            "PermanentOnly scope must not ban temporary in-combat ChooseACard offers.");
+        permanentBl.Scope = BlacklistScope.AllAcquisitions;
+        List<int> combatBans = AcquisitionBlacklistRules.GetBannedActionIndices(combatChoose, localActionCount: 2, permanentBl);
+        Assert(combatBans.Count == 1 && combatBans[0] == 0,
+            "AllAcquisitions scope must ban temporary in-combat ChooseACard offers.");
+
+        // Mandatory-choice safety fallback: if EVERY legal action is blacklisted, return empty so policy picks least-bad.
+        var allBannedMandatory = new List<BlacklistActionCandidate>
+        {
+            new(0, BlacklistItemKind.Relic, "CIRCLET"),
+            new(1, BlacklistItemKind.Relic, "CIRCLET"),
+        };
+        Assert(AcquisitionBlacklistRules.GetBannedActionIndices(allBannedMandatory, localActionCount: 2, permanentBl).Count == 0,
+            "When all legal actions are blacklisted with no Skip/Proceed, blacklist must fall back to empty.");
+
+        // Bundle containing multiple cards sharing one ActionIndex must emit that index once.
+        var bundleCandidates = new List<BlacklistActionCandidate>
+        {
+            new(0, BlacklistItemKind.Card, "CURSED_MOD_CARD"),
+            new(0, BlacklistItemKind.Card, "CURSED_MOD_CARD"),
+        };
+        List<int> bundleBans = AcquisitionBlacklistRules.GetBannedActionIndices(bundleCandidates, localActionCount: 2, permanentBl);
+        Assert(bundleBans.Count == 1 && bundleBans[0] == 0,
+            "Multiple matching cards in one bundle must deduplicate the action index.");
+
+        // SharedAcquisitionBlacklist live snapshot & change event.
+        SharedAcquisitionBlacklist.ResetForTests();
+        int notified = 0;
+        SharedAcquisitionBlacklist.Changed += _ => notified++;
+        SharedAcquisitionBlacklist.Update(restored);
+        Assert(SharedAcquisitionBlacklist.IsLoaded
+            && SharedAcquisitionBlacklist.Current.TotalCount == 3
+            && notified == 1,
+            "SharedAcquisitionBlacklist must update live snapshot and notify subscribers.");
+        SharedAcquisitionBlacklist.ResetForTests();
     }
 
     private static void TestActChangeWaitGuard()
@@ -180,6 +267,12 @@ internal static class Program
         Assert(SharedModContract.AutoPlayModId == "Sts2AiAutoPlay", "AutoPlayModId constant must remain stable");
         Assert(SharedModContract.TeammateModId == "Sts2AiTeammate", "TeammateModId constant must remain stable");
         Assert(SharedModContract.SharedObsHarmonyId == "sts2rl.spireobs.capture", "SharedObsHarmonyId constant must remain stable");
+        Assert(SharedModContract.BlacklistFileName == "blacklist.json", "BlacklistFileName constant must remain stable");
+        RequireMethod(typeof(AcquisitionBlacklistCodec), nameof(AcquisitionBlacklistCodec.Deserialize), typeof(string));
+        RequireMethod(typeof(AcquisitionBlacklistCodec), nameof(AcquisitionBlacklistCodec.Serialize), typeof(AcquisitionBlacklist));
+        RequireMethod(typeof(SharedAcquisitionBlacklist), nameof(SharedAcquisitionBlacklist.Update), typeof(AcquisitionBlacklist));
+        RequireMethod(typeof(AcquisitionBlacklistRules), nameof(AcquisitionBlacklistRules.GetBannedActionIndices),
+            typeof(IReadOnlyList<BlacklistActionCandidate>), typeof(int), typeof(AcquisitionBlacklist));
         RequireMethod(typeof(CharacterModelResolver), nameof(CharacterModelResolver.ResolveSnm), typeof(Func<string, bool>), typeof(string));
         RequireMethod(typeof(CharacterModelResolver), nameof(CharacterModelResolver.ResolveCoopSnm), typeof(Func<string, bool>), typeof(string), typeof(int));
         RequireMethod(typeof(CharacterModelResolver), nameof(CharacterModelResolver.HasCharacterModel), typeof(Func<string, bool>), typeof(string));

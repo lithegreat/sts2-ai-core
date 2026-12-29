@@ -96,7 +96,37 @@ public sealed class HudStrings
     public string RecHeading => Text();
     public string RecHint => Text();
     public string RecRowTooltip(string label, float pct) => Format(nameof(RecRowTooltip), label, pct);
+    public string RecRowTooltipBannable(string label, float pct) => Format(nameof(RecRowTooltipBannable), label, pct);
     public string FooterHint => Text();
+
+    // Settings & Blacklist.
+    public string SettingsButton => Text();
+    public string SettingsTooltip => Text();
+    public string SettingsTitle => Text();
+    public string SettingsClose => Text();
+    public string GameSettingsEntryButton => Text();
+    public string BlacklistHeading => Text();
+    public string BlacklistSubtitle => Text();
+    public string BlacklistScopeLabel => Text();
+    public string BlacklistScopePermanent => Text();
+    public string BlacklistScopeAll => Text();
+    public string BlacklistScopeHint(BlacklistScope scope) => Text($"BlacklistScopeHint.{scope}");
+    public string BlacklistFilterAll => Text();
+    public string BlacklistFilterRelics => Text();
+    public string BlacklistFilterCards => Text();
+    public string BlacklistFilterBanned(int count) => Format(nameof(BlacklistFilterBanned), count);
+    public string BlacklistSearchPlaceholder => Text();
+    public string BlacklistClearButton => Text();
+    public string BlacklistSummary(int total, int relics, int cards) => Format(nameof(BlacklistSummary), total, relics, cards);
+    public string BlacklistEmpty => Text();
+    public string BlacklistNoMatches => Text();
+    public string BlacklistTruncatedHint(int shown, int total) => Format(nameof(BlacklistTruncatedHint), shown, total);
+    public string BlacklistKindRelic => Text();
+    public string BlacklistKindCard => Text();
+    public string BlacklistKindModTag => Text();
+    public string BlacklistKindMissingTag => Text();
+    public string BlacklistAddCustomRelic(string id) => Format(nameof(BlacklistAddCustomRelic), id);
+    public string BlacklistAddCustomCard(string id) => Format(nameof(BlacklistAddCustomCard), id);
 
     // Status & banners.
     public string StatusPaused => Text();

@@ -13,5 +13,6 @@ public static class SharedModContract
 
     public const string VocabAssetPath = "data/spirenet/vocab.json";
     public const string EnglishLocalizationAssetPath = "data/spirenet/fair-localization-eng.json";
+    public const string BlacklistFileName = "blacklist.json";
     public const int DefaultCatalogHash = -1799481386;
 }
