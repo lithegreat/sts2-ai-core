@@ -1,5 +1,6 @@
 using System;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Sts2Rl.Inference;
 
@@ -39,6 +40,20 @@ public sealed class HudPreferences
     public int DeltaThresholdIndex { get; set; } = DefaultDeltaThresholdIndex;
     /// <summary>Most rows the expanded recommendation list shows.</summary>
     public int RecommendationCount { get; set; } = DefaultRecommendationCount;
+    /// <summary>Most rows the compact recommendation list shows.</summary>
+    public int CompactRecommendationCount { get; set; } = 1;
+
+    /// <summary>The row limit of the current mode.</summary>
+    [JsonIgnore]
+    public int ActiveRecommendationCount
+    {
+        get => Compact ? CompactRecommendationCount : RecommendationCount;
+        set
+        {
+            if (Compact) CompactRecommendationCount = value;
+            else RecommendationCount = value;
+        }
+    }
 
     public static int NormalizeRecommendationCount(int count) => Math.Clamp(count, 1, MaxRecommendationCount);
 
@@ -117,7 +132,8 @@ public sealed class HudPreferences
             ShowWinRateBadges = ShowWinRateBadges ?? ShowFloatingBadges,
             DelayPresetIndex = NormalizeDelayPresetIndex(DelayPresetIndex),
             DeltaThresholdIndex = NormalizeDeltaThresholdIndex(DeltaThresholdIndex),
-            RecommendationCount = NormalizeRecommendationCount(RecommendationCount)
+            RecommendationCount = NormalizeRecommendationCount(RecommendationCount),
+            CompactRecommendationCount = NormalizeRecommendationCount(CompactRecommendationCount)
         };
     }
 }
